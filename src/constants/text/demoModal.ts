@@ -1,0 +1,18 @@
+export const DEMO_MODAL_TEXT = {
+  title: 'Schedule a Product Demo',
+  subtitle: 'See how Clarwiz AI employees automate workflows across your stack.',
+  successBadge: 'Demo Request Received',
+  successHeading: "We'll be in touch shortly",
+  successBodyPrefix: 'Our team will reach out with a tailored sandbox for',
+  successBodyFallback: 'your team',
+  doneCta: 'Done',
+  fullNameLabel: 'Full Name',
+  fullNamePlaceholder: 'Sarah Chen',
+  workEmailLabel: 'Work Email',
+  workEmailPlaceholder: 'sarah@company.com',
+  companyLabel: 'Company',
+  companyPlaceholder: 'Acme Corp',
+  teamSizeLabel: 'Team Size',
+  useCaseLabel: 'Primary Use Case',
+  submitCta: 'Submit Request',
+} as const;
