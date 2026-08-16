@@ -1,41 +1,63 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
+const TWO_PI = 2 * Math.PI;
+
+/**
+ * Safely normalizes an angle into the [0, 2π) range.
+ */
+function normalizeAngle(angle: number): number {
+  return ((angle % TWO_PI) + TWO_PI) % TWO_PI;
+}
+
 /**
  * Drives the draggable, auto-rotating avatar carousel in the Implementation
- * section. Owns the continuous rotation loop (requestAnimationFrame) and the
- * pointer/touch drag gesture, exposing the current angle plus drag handlers.
+ * section. Provides a 60fps/120fps hardware-accelerated continuous rotation loop
+ * (requestAnimationFrame) and unified pointer/touch drag gestures.
  *
- * @param autoRotateSpeed radians-per-millisecond for the idle glide
- * @param dragSensitivity radians of rotation per pixel dragged
+ * @param autoRotateSpeed radians-per-millisecond for the idle glide (default: 0.00022)
+ * @param dragSensitivity radians of rotation per pixel dragged (default: 0.0045)
  */
 export function useOrbitRotation(
   autoRotateSpeed: number = 0.00022,
-  dragSensitivity: number = 0.005
+  dragSensitivity: number = 0.0045
 ) {
-  // Continuous rotation angle in radians
+  // Continuous rotation angle in radians [0, 2π)
   const [rotationAngle, setRotationAngle] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
+  const angleRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const isHoveredRef = useRef(false);
   const startXRef = useRef(0);
   const startAngleRef = useRef(0);
+  const lastTimeRef = useRef<number | null>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const isDraggingRef = useRef(false);
 
   useEffect(() => {
     isDraggingRef.current = isDragging;
   }, [isDragging]);
 
+  useEffect(() => {
+    isHoveredRef.current = isHovered;
+  }, [isHovered]);
+
   // Gentle, slow continuous auto-rotation loop
   useEffect(() => {
-    let lastTime = performance.now();
-
     const animateOrbit = (time: number) => {
-      const delta = time - lastTime;
-      lastTime = time;
+      if (lastTimeRef.current === null) {
+        lastTimeRef.current = time;
+      }
+      // Clamp delta to prevent sudden jumps on tab switch or screen wake
+      const delta = Math.min(Math.max(time - lastTimeRef.current, 0), 64);
+      lastTimeRef.current = time;
 
       if (!isDraggingRef.current) {
-        // Slow and smooth gentle glide
-        setRotationAngle(prev => (prev + delta * autoRotateSpeed) % (2 * Math.PI));
+        // Slow down slightly on hover for better user experience
+        const speed = isHoveredRef.current ? autoRotateSpeed * 0.4 : autoRotateSpeed;
+        const nextAngle = normalizeAngle(angleRef.current + delta * speed);
+        angleRef.current = nextAngle;
+        setRotationAngle(nextAngle);
       }
 
       animationFrameRef.current = requestAnimationFrame(animateOrbit);
@@ -44,37 +66,45 @@ export function useOrbitRotation(
     animationFrameRef.current = requestAnimationFrame(animateOrbit);
 
     return () => {
-      if (animationFrameRef.current) {
+      if (animationFrameRef.current !== null) {
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
   }, [autoRotateSpeed]);
 
-  // Drag handlers for mouse and touch
-  const handleDragStart = (clientX: number) => {
+  // Drag handlers for pointer and touch events
+  const handleDragStart = useCallback((clientX: number) => {
+    isDraggingRef.current = true;
     setIsDragging(true);
     startXRef.current = clientX;
-    startAngleRef.current = rotationAngle;
-  };
+    startAngleRef.current = angleRef.current;
+  }, []);
 
   const handleDragMove = useCallback(
     (clientX: number) => {
       if (!isDraggingRef.current) return;
       const diffX = clientX - startXRef.current;
-      setRotationAngle(startAngleRef.current - diffX * dragSensitivity);
+      const nextAngle = normalizeAngle(startAngleRef.current - diffX * dragSensitivity);
+      angleRef.current = nextAngle;
+      setRotationAngle(nextAngle);
     },
     [dragSensitivity]
   );
 
-  const handleDragEnd = () => {
+  const handleDragEnd = useCallback(() => {
+    isDraggingRef.current = false;
     setIsDragging(false);
-  };
+    lastTimeRef.current = null; // Reset timing so resuming glide is seamless
+  }, []);
 
   return {
     rotationAngle,
     isDragging,
+    isHovered,
+    setIsHovered,
     handleDragStart,
     handleDragMove,
     handleDragEnd,
   };
 }
+
